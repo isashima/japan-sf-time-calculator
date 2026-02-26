@@ -16,6 +16,14 @@
     body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 24px; color:var(--ink); }
     .wrap { max-width: 1080px; margin: 0 auto; }
     h1 { margin: 0 0 14px; font-size: 34px; }
+    .app-desc{
+        margin: 0 0 22px;
+        padding: 12px 14px;
+        line-height: 1.7;
+        font-size: 14px;
+        background: rgba(0,0,0,.04);
+        border-radius: 12px;
+      }
 
     .row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: start; }
     .card { border: 2px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); }
@@ -73,6 +81,12 @@
 <body>
 <div class="wrap">
   <h1>時差計算（日本 ⇄ サンフランシスコ）</h1>
+
+<p class="app-desc">
+  日本とサンフランシスコの予定をスムーズに合わせるための時差計算ツールです。<br>
+  自分の空いている時間を入力すると、相手側の時間に自動変換します。<br>
+  複数の候補時間を入力できるので、海外の方とのミーティングや打ち合わせの日程調整に便利です。
+</p>
 
   <div class="row">
     <div class="card jp" id="leftCard">
@@ -610,4 +624,5 @@
   renderHistory();
 </script>
 </body>
+
 </html>
