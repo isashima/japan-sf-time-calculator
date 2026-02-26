@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>時差計算（日本 ⇄ サンフランシスコ）</title>
+  <style>
+    :root{
+      --ink:#111;
+      --jp:#eef4ff;
+      --sf:#fff3f0;
+      --line:#111;
+      --muted:rgba(0,0,0,.65);
+      --shadow: 0 4px 0 rgba(0,0,0,.06);
+    }
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 24px; color:var(--ink); }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    h1 { margin: 0 0 14px; font-size: 34px; }
+
+    .row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: start; }
+    .card { border: 2px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); }
+    .card.jp { background: var(--jp); }
+    .card.sf { background: var(--sf); }
+
+    .title { font-weight: 800; margin-bottom: 10px; display:flex; justify-content:space-between; gap:12px; align-items:center; }
+    .small { font-size: 12px; opacity: .8; }
+    .badge { font-size: 12px; border: 2px solid var(--line); border-radius: 999px; padding: 4px 10px; white-space: nowrap; background:#fff; }
+
+    label { display:block; font-size: 13px; margin-bottom: 6px; }
+    input, select, button {
+      font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line);
+      width: 100%; box-sizing: border-box; background:#fff;
+    }
+    button { cursor: pointer; }
+    .mid { display:flex; flex-direction:column; gap:10px; padding-top: 56px; }
+
+    .grid5 { display:grid; gap:10px; }
+    .line { border:2px solid var(--line); border-radius: 12px; padding: 10px; background:#fff; }
+    .line.alt { background: rgba(0,0,0,.03); }
+
+    /* ここがポイント：日付 + (時select) + (分select) */
+    .lineRow { display:grid; grid-template-columns: 1fr 90px 90px; gap:10px; align-items:center; }
+
+    .out { font-size: 18px; font-weight: 800; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); min-height: 44px; display:flex; align-items:center; background:#fff; }
+    .pairHint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+
+    .muted { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+
+    .panel { margin-top: 14px; border:2px dashed rgba(0,0,0,.25); border-radius: 14px; padding: 12px; }
+    .panel h2 { font-size: 14px; margin: 0 0 10px; }
+    .panel .btns { display:flex; flex-wrap:wrap; gap:10px; }
+    .panel .btns button { width:auto; }
+
+    .toggles { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+    .toggleBtn { width:auto; padding:8px 10px; font-size:14px; }
+    .toggleBtn.active { background:#111; color:#fff; }
+
+    .history { display:grid; gap:10px; margin-top:10px; }
+    .histItem { border:2px solid rgba(0,0,0,.25); border-radius: 12px; padding:10px; background:#fff; display:grid; gap:8px; }
+    .histTop { display:flex; justify-content:space-between; gap:10px; align-items:center; }
+    .histTitle { font-weight: 800; }
+    .histBtns { display:flex; gap:8px; }
+    .histBtns button { width:auto; padding:8px 10px; font-size:14px; }
+
+    @media (max-width: 920px){
+      .row { grid-template-columns: 1fr; }
+      .mid { padding-top: 0; flex-direction: row; }
+      h1 { font-size: 28px; }
+      .lineRow { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>時差計算（日本 ⇄ サンフランシスコ）</h1>
+
+  <div class="row">
+    <div class="card jp" id="leftCard">
+      <div class="title">
+        <span id="leftLabel">日本</span>
+        <span class="badge" id="offsetBadge">自動計算</span>
+      </div>
+      <label>日付＋時刻（時/分）×5行</label>
+      <div class="grid5" id="leftInputs"></div>
+      <div class="muted" id="leftHint"></div>
+    </div>
+
+    <div class="mid">
+      <button id="swapBtn">入れ替え</button>
+      <button id="nowBtn">今にする</button>
+      <button id="fill5Btn">連続5日</button>
+    </div>
+
+    <div class="card sf" id="rightCard">
+      <div class="title"><span id="rightLabel">サンフランシスコ</span><span class="small">計算結果（5行）</span></div>
+      <div class="grid5" id="rightOutputs"></div>
+      <div class="muted" id="rightHint"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>共有・保存</h2>
+    <div class="btns">
+      <button id="copyBtn">共有用テキストをコピー</button>
+      <button id="saveSetBtn">この5行セットを履歴に保存</button>
+      <button id="clearBtn">入力をクリア</button>
+    </div>
+
+    <div class="toggles">
+      <span class="small">分の刻み：</span>
+      <button id="step5" class="toggleBtn active">5分</button>
+      <button id="step15" class="toggleBtn">15分</button>
+      <span class="small">（分だけ切替。時は0〜23固定）</span>
+    </div>
+
+    <div class="muted">
+      ・保存/復元はこのPCブラウザ内（localStorage）。<br/>
+      ・「画像として保存」は本格対応するなら html2canvas 等を使う（必要ならその版も作る）。
+    </div>
+
+    <div style="margin-top:14px;">
+      <h2 style="font-size:14px;margin:0 0 8px;">履歴</h2>
+      <div class="history" id="history"></div>
+    </div>
+  </div>
+
+  <p class="muted">
+    ※ サマータイムは <b>America/Los_Angeles</b> と <b>Asia/Tokyo</b> のタイムゾーン変換で自動対応。<br/>
+    ※ 入力は「左の地域の現地時刻」として扱う（入れ替え後はサンフランシスコ時刻入力になる）。
+  </p>
+</div>
+
+<script>
+  const TZ_JP = "Asia/Tokyo";
+  const TZ_SF = "America/Los_Angeles";
+  const ROWS = 5;
+
+  const KEY_STATE = "tzcalc_state_v2";
+  const KEY_HISTORY = "tzcalc_history_v2";
+
+  let mode = "JP_TO_SF"; // or "SF_TO_JP"
+  let minuteStep = 5;    // 5 or 15
+
+  const leftLabelEl = document.getElementById("leftLabel");
+  const rightLabelEl = document.getElementById("rightLabel");
+  const offsetBadgeEl = document.getElementById("offsetBadge");
+  const leftHintEl = document.getElementById("leftHint");
+  const rightHintEl = document.getElementById("rightHint");
+  const leftCard = document.getElementById("leftCard");
+  const rightCard = document.getElementById("rightCard");
+  const leftInputsWrap = document.getElementById("leftInputs");
+  const rightOutputsWrap = document.getElementById("rightOutputs");
+  const historyWrap = document.getElementById("history");
+
+  const btnStep5 = document.getElementById("step5");
+  const btnStep15 = document.getElementById("step15");
+
+  const rows = []; // {dateInput, hourSel, minSel, outEl, hintEl}
+
+  function pad2(n){ return String(n).padStart(2,"0"); }
+
+  function minutesList(step){
+    const arr = [];
+    for(let m=0; m<60; m+=step) arr.push(pad2(m));
+    return arr;
+  }
+
+  function formatInTZ(date, tz){
+    return new Intl.DateTimeFormat("ja-JP", {
+      timeZone: tz,
+      year:"numeric", month:"2-digit", day:"2-digit",
+      weekday:"short",
+      hour:"2-digit", minute:"2-digit",
+      hourCycle:"h23"
+    }).format(date);
+  }
+
+  function makeDateFromWallClock(dateStr, hh, mm, tz){
+    if(!dateStr || hh==null || mm==null) return null;
+    const [y,m,d] = dateStr.split("-").map(Number);
+    const hour = Number(hh);
+    const min = Number(mm);
+
+    const approxUTC = new Date(Date.UTC(y, m-1, d, hour, min, 0));
+
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      year:"numeric", month:"2-digit", day:"2-digit",
+      hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+    }).formatToParts(approxUTC);
+    const get = (t)=>parts.find(p=>p.type===t)?.value;
+
+    const tzY = Number(get("year"));
+    const tzM = Number(get("month"));
+    const tzD = Number(get("day"));
+    const tzH = Number(get("hour"));
+    const tzMin = Number(get("minute"));
+
+    const inputMinutes = Date.UTC(y, m-1, d, hour, min) / 60000;
+    const seenMinutes  = Date.UTC(tzY, tzM-1, tzD, tzH, tzMin) / 60000;
+    const diffMin = seenMinutes - inputMinutes;
+
+    return new Date(approxUTC.getTime() - diffMin * 60000);
+  }
+
+  function getOffsetMinutes(date, tz){
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      year:"numeric", month:"2-digit", day:"2-digit",
+      hour:"2-digit", minute:"2-digit", second:"2-digit",
+      hourCycle:"h23"
+    }).formatToParts(date);
+    const get = (t)=>Number(parts.find(p=>p.type===t)?.value);
+    const y = get("year"), m = get("month"), d = get("day");
+    const hh = get("hour"), mm = get("minute"), ss = get("second");
+    const asUTC = Date.UTC(y, m-1, d, hh, mm, ss);
+    return Math.round((asUTC - date.getTime()) / 60000);
+  }
+  function diffHours_SF_minus_JP(date){
+    const offJP = getOffsetMinutes(date, TZ_JP);
+    const offSF = getOffsetMinutes(date, TZ_SF);
+    return (offSF - offJP) / 60;
+  }
+
+  function nowWallClock(tz){
+    const parts = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: tz,
+      year:"numeric", month:"2-digit", day:"2-digit",
+      hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+    }).formatToParts(new Date());
+    const get = (t)=>parts.find(p=>p.type===t)?.value;
+    return { date: `${get("year")}-${get("month")}-${get("day")}`, hour: get("hour"), minute: get("minute") };
+  }
+
+  function snapMinute(minStr, step){
+    const m = Number(minStr);
+    const snapped = Math.round(m/step)*step;
+    return pad2((snapped===60)?55:snapped); // 端数は安全側
+  }
+
+  function setModeLabels(){
+    const leftIsJP = (mode === "JP_TO_SF");
+    leftLabelEl.textContent  = leftIsJP ? "日本" : "サンフランシスコ";
+    rightLabelEl.textContent = leftIsJP ? "サンフランシスコ" : "日本";
+    leftCard.classList.toggle("jp", leftIsJP);
+    leftCard.classList.toggle("sf", !leftIsJP);
+    rightCard.classList.toggle("sf", leftIsJP);
+    rightCard.classList.toggle("jp", !leftIsJP);
+  }
+
+  function rebuildMinuteSelects(){
+    const mins = minutesList(minuteStep);
+    for(const r of rows){
+      const current = r.minSel.value || "00";
+      r.minSel.innerHTML = "";
+      for(const m of mins){
+        const opt = document.createElement("option");
+        opt.value = m; opt.textContent = m;
+        r.minSel.appendChild(opt);
+      }
+      // 近い値にスナップして維持
+      r.minSel.value = mins.includes(current) ? current : mins[Math.round(Number(current)/minuteStep) % mins.length];
+    }
+  }
+
+  function buildUI(){
+    leftInputsWrap.innerHTML = "";
+    rightOutputsWrap.innerHTML = "";
+    rows.length = 0;
+
+    for(let i=0;i<ROWS;i++){
+      const line = document.createElement("div");
+      line.className = "line" + (i%2===1 ? " alt" : "");
+
+      const lineRow = document.createElement("div");
+      lineRow.className = "lineRow";
+
+      const dateInput = document.createElement("input");
+      dateInput.type = "date";
+
+      const hourSel = document.createElement("select");
+      for(let h=0; h<24; h++){
+        const opt = document.createElement("option");
+        opt.value = pad2(h);
+        opt.textContent = pad2(h);
+        hourSel.appendChild(opt);
+      }
+
+      const minSel = document.createElement("select");
+      // ここは後で minuteStep で再構築する
+      lineRow.appendChild(dateInput);
+      lineRow.appendChild(hourSel);
+      lineRow.appendChild(minSel);
+
+      const onChange = ()=>{ refresh(); saveState(); };
+      dateInput.addEventListener("input", onChange);
+      hourSel.addEventListener("change", onChange);
+      minSel.addEventListener("change", onChange);
+
+      line.appendChild(lineRow);
+      leftInputsWrap.appendChild(line);
+
+      const outLine = document.createElement("div");
+      outLine.className = "line" + (i%2===1 ? " alt" : "");
+
+      const out = document.createElement("div");
+      out.className = "out";
+      out.textContent = "—";
+
+      const hint = document.createElement("div");
+      hint.className = "pairHint";
+      hint.textContent = "";
+
+      outLine.appendChild(out);
+      outLine.appendChild(hint);
+      rightOutputsWrap.appendChild(outLine);
+
+      rows.push({ dateInput, hourSel, minSel, outEl: out, hintEl: hint });
+    }
+
+    rebuildMinuteSelects();
+  }
+
+  function refresh(){
+    setModeLabels();
+
+    const leftTZ = (mode === "JP_TO_SF") ? TZ_JP : TZ_SF;
+    const rightTZ = (mode === "JP_TO_SF") ? TZ_SF : TZ_JP;
+
+    const r0 = rows[0];
+    if(r0.dateInput.value){
+      const base0 = makeDateFromWallClock(r0.dateInput.value, r0.hourSel.value, r0.minSel.value, leftTZ);
+      const diff = diffHours_SF_minus_JP(base0);
+      offsetBadgeEl.textContent = `SFはJPより ${diff}h`;
+    } else {
+      offsetBadgeEl.textContent = "自動計算";
+    }
+
+    let any = false;
+    for(const r of rows){
+      if(!r.dateInput.value){
+        r.outEl.textContent = "—";
+        r.hintEl.textContent = "";
+        continue;
+      }
+      any = true;
+      const base = makeDateFromWallClock(r.dateInput.value, r.hourSel.value, r.minSel.value, leftTZ);
+      const outStr = formatInTZ(base, rightTZ);
+      const leftStr = formatInTZ(base, leftTZ);
+      r.outEl.textContent = outStr;
+      r.hintEl.textContent = `左 ${leftStr} → 右 ${outStr}`;
+    }
+
+    leftHintEl.textContent = any ? "（左の入力は左地域の現地時刻として解釈）" : "";
+    rightHintEl.textContent = any ? "（右は計算結果。曜日つき）" : "";
+  }
+
+  function fillNow(){
+    const leftTZ = (mode === "JP_TO_SF") ? TZ_JP : TZ_SF;
+    const now = nowWallClock(leftTZ);
+    rows[0].dateInput.value = now.date;
+    rows[0].hourSel.value = now.hour;
+    rows[0].minSel.value = snapMinute(now.minute, minuteStep);
+  }
+
+  function fillConsecutive5Days(){
+    const leftTZ = (mode === "JP_TO_SF") ? TZ_JP : TZ_SF;
+
+    if(!rows[0].dateInput.value){
+      fillNow();
+    }
+
+    const baseDate = makeDateFromWallClock(rows[0].dateInput.value, rows[0].hourSel.value, rows[0].minSel.value, leftTZ);
+
+    for(let i=0;i<ROWS;i++){
+      const next = new Date(baseDate.getTime() + i*24*60*60*1000);
+      const parts = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: leftTZ,
+        year:"numeric", month:"2-digit", day:"2-digit",
+        hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+      }).formatToParts(next);
+      const get = (t)=>parts.find(p=>p.type===t)?.value;
+
+      rows[i].dateInput.value = `${get("year")}-${get("month")}-${get("day")}`;
+      rows[i].hourSel.value = get("hour");
+      rows[i].minSel.value = snapMinute(get("minute"), minuteStep);
+    }
+
+    refresh();
+    saveState();
+  }
+
+  // ---- 保存/履歴 ----
+  function getState(){
+    return {
+      mode, minuteStep,
+      rows: rows.map(r => ({
+        date: r.dateInput.value || "",
+        hour: r.hourSel.value || "00",
+        minute: r.minSel.value || "00"
+      }))
+    };
+  }
+  function applyState(state){
+    if(!state) return;
+    mode = state.mode || "JP_TO_SF";
+    minuteStep = (state.minuteStep === 15) ? 15 : 5;
+    setStepButtons();
+    rebuildMinuteSelects();
+
+    if(Array.isArray(state.rows)){
+      for(let i=0;i<ROWS;i++){
+        const v = state.rows[i];
+        if(!v) continue;
+        rows[i].dateInput.value = v.date || "";
+        rows[i].hourSel.value = v.hour || "00";
+        rows[i].minSel.value = v.minute || "00";
+      }
+    }
+    refresh();
+  }
+
+  function saveState(){
+    localStorage.setItem(KEY_STATE, JSON.stringify(getState()));
+  }
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(KEY_STATE);
+      if(!raw) return null;
+      return JSON.parse(raw);
+    }catch(e){ return null; }
+  }
+
+  function loadHistory(){
+    try{
+      const raw = localStorage.getItem(KEY_HISTORY);
+      if(!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    }catch(e){ return []; }
+  }
+  function saveHistory(arr){
+    localStorage.setItem(KEY_HISTORY, JSON.stringify(arr));
+  }
+  function renderHistory(){
+    const hist = loadHistory();
+    historyWrap.innerHTML = "";
+
+    if(hist.length === 0){
+      const empty = document.createElement("div");
+      empty.className = "muted";
+      empty.textContent = "まだ履歴がないよ（「この5行セットを履歴に保存」で追加）";
+      historyWrap.appendChild(empty);
+      return;
+    }
+
+    for(const item of hist){
+      const box = document.createElement("div");
+      box.className = "histItem";
+
+      const top = document.createElement("div");
+      top.className = "histTop";
+
+      const title = document.createElement("div");
+      title.className = "histTitle";
+      title.textContent = item.title || "保存セット";
+
+      const btns = document.createElement("div");
+      btns.className = "histBtns";
+
+      const loadBtn = document.createElement("button");
+      loadBtn.textContent = "呼び出し";
+      loadBtn.addEventListener("click", ()=>{
+        applyState(item.state);
+        saveState();
+      });
+
+      const copyBtn = document.createElement("button");
+      copyBtn.textContent = "コピー";
+      copyBtn.addEventListener("click", async ()=>{
+        const text = buildShareText(item.state);
+        await navigator.clipboard.writeText(text);
+        alert("履歴セットの共有テキストをコピーした！");
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.textContent = "削除";
+      delBtn.addEventListener("click", ()=>{
+        const next = loadHistory().filter(x => x.id !== item.id);
+        saveHistory(next);
+        renderHistory();
+      });
+
+      btns.appendChild(loadBtn);
+      btns.appendChild(copyBtn);
+      btns.appendChild(delBtn);
+
+      top.appendChild(title);
+      top.appendChild(btns);
+
+      const preview = document.createElement("div");
+      preview.className = "small";
+      preview.textContent = item.preview || "";
+
+      box.appendChild(top);
+      box.appendChild(preview);
+      historyWrap.appendChild(box);
+    }
+  }
+
+  function uuid(){
+    return Math.random().toString(16).slice(2) + Date.now().toString(16);
+  }
+
+  function buildShareText(state){
+    const leftTZ = (state.mode === "JP_TO_SF") ? TZ_JP : TZ_SF;
+    const rightTZ = (state.mode === "JP_TO_SF") ? TZ_SF : TZ_JP;
+    const leftName = (state.mode === "JP_TO_SF") ? "日本" : "サンフランシスコ";
+    const rightName = (state.mode === "JP_TO_SF") ? "サンフランシスコ" : "日本";
+
+    const lines = [];
+    lines.push(`時差候補（${leftName} → ${rightName}）`);
+    lines.push(`---`);
+
+    for(let i=0;i<ROWS;i++){
+      const r = state.rows[i];
+      if(!r?.date) continue;
+      const base = makeDateFromWallClock(r.date, r.hour, r.minute, leftTZ);
+      const leftStr = formatInTZ(base, leftTZ);
+      const rightStr = formatInTZ(base, rightTZ);
+      lines.push(`・${leftStr}  →  ${rightStr}`);
+    }
+    return lines.join("\n");
+  }
+
+  function setStepButtons(){
+    btnStep5.classList.toggle("active", minuteStep===5);
+    btnStep15.classList.toggle("active", minuteStep===15);
+  }
+
+  // ---- ボタン ----
+  document.getElementById("swapBtn").addEventListener("click", () => {
+    mode = (mode === "JP_TO_SF") ? "SF_TO_JP" : "JP_TO_SF";
+    fillNow();
+    fillConsecutive5Days();
+  });
+
+  document.getElementById("nowBtn").addEventListener("click", () => {
+    fillNow();
+    fillConsecutive5Days();
+  });
+
+  document.getElementById("fill5Btn").addEventListener("click", fillConsecutive5Days);
+
+  document.getElementById("copyBtn").addEventListener("click", async () => {
+    const text = buildShareText(getState());
+    await navigator.clipboard.writeText(text);
+    alert("共有用テキストをコピーした！");
+  });
+
+  document.getElementById("saveSetBtn").addEventListener("click", () => {
+    const state = getState();
+    const title = prompt("履歴名（例：来週の候補）", `保存 ${new Date().toLocaleString("ja-JP")}`) || "保存セット";
+    const preview = buildShareText(state).split("\n").slice(0,6).join(" / ");
+
+    const hist = loadHistory();
+    hist.unshift({ id: uuid(), title, preview, state });
+    saveHistory(hist.slice(0, 30));
+    renderHistory();
+  });
+
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    for(const r of rows){
+      r.dateInput.value = "";
+      r.hourSel.value = "00";
+      r.minSel.value = "00";
+    }
+    refresh();
+    saveState();
+  });
+
+  btnStep5.addEventListener("click", ()=>{
+    minuteStep = 5;
+    setStepButtons();
+    rebuildMinuteSelects();
+    refresh();
+    saveState();
+  });
+
+  btnStep15.addEventListener("click", ()=>{
+    minuteStep = 15;
+    setStepButtons();
+    rebuildMinuteSelects();
+    refresh();
+    saveState();
+  });
+
+  // init
+  buildUI();
+  setStepButtons();
+
+  const saved = loadState();
+  if(saved){
+    applyState(saved);
+  } else {
+    fillNow();
+    fillConsecutive5Days();
+    saveState();
+  }
+  renderHistory();
+</script>
+</body>
+</html>
